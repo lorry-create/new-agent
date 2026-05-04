@@ -1,0 +1,482 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>全链路产品迭代决策 Agent</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&family=Syne:wght@700;800&family=Inter:wght@400;500&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/marked@9/marked.min.js"></script>
+<style>
+:root {
+  --bg: #080c10;
+  --surface: #0e141b;
+  --border: #1c2733;
+  --accent: #00e5a0;
+  --accent2: #4fc3f7;
+  --amber: #ffd54f;
+  --red: #ff5252;
+  --text: #cdd9e5;
+  --muted: #6b7a8d;
+  --mono: 'JetBrains Mono', monospace;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html{scroll-behavior:smooth}
+body{background:var(--bg);color:var(--text);font-family:'Inter',sans-serif;min-height:100vh;overflow-x:hidden}
+
+/* scanline bg */
+body::before{
+  content:'';position:fixed;inset:0;
+  background:repeating-linear-gradient(0deg,transparent,transparent 2px,rgba(0,229,160,.015) 2px,rgba(0,229,160,.015) 4px);
+  pointer-events:none;z-index:0
+}
+
+header{
+  position:relative;z-index:10;
+  padding:2rem 2.5rem 1.5rem;
+  border-bottom:1px solid var(--border);
+  background:linear-gradient(180deg,rgba(0,229,160,.06) 0%,transparent 100%);
+  display:flex;align-items:center;gap:1.5rem
+}
+.logo{
+  width:44px;height:44px;border:1.5px solid var(--accent);
+  border-radius:8px;display:grid;place-items:center;font-size:1.4rem;
+  box-shadow:0 0 20px rgba(0,229,160,.3);flex-shrink:0
+}
+.header-text h1{font-family:'Syne',sans-serif;font-size:1.35rem;font-weight:800;letter-spacing:.02em;color:#fff}
+.header-text p{font-size:.8rem;color:var(--muted);font-family:var(--mono);margin-top:.25rem}
+.header-badge{
+  margin-left:auto;font-family:var(--mono);font-size:.7rem;
+  background:rgba(0,229,160,.12);color:var(--accent);
+  border:1px solid rgba(0,229,160,.3);border-radius:20px;padding:.3rem .8rem;
+  white-space:nowrap
+}
+
+main{position:relative;z-index:10;max-width:1200px;margin:0 auto;padding:2rem 1.5rem}
+
+/* ── Input Form ── */
+.form-card{
+  background:var(--surface);border:1px solid var(--border);border-radius:12px;
+  padding:1.5rem;margin-bottom:2rem
+}
+.form-card h2{
+  font-family:var(--mono);font-size:.75rem;font-weight:600;
+  color:var(--accent);letter-spacing:.1em;text-transform:uppercase;margin-bottom:1.2rem;
+  display:flex;align-items:center;gap:.5rem
+}
+.form-card h2::before{content:'';display:block;width:6px;height:6px;background:var(--accent);border-radius:50%}
+.form-grid{display:grid;grid-template-columns:1fr 1fr;gap:1rem}
+.form-full{grid-column:1/-1}
+label{display:block;font-size:.75rem;font-family:var(--mono);color:var(--muted);margin-bottom:.4rem;letter-spacing:.05em}
+input,textarea{
+  width:100%;background:#060a0e;border:1px solid var(--border);border-radius:7px;
+  color:var(--text);font-family:var(--mono);font-size:.82rem;padding:.65rem .9rem;
+  outline:none;transition:border-color .2s
+}
+input:focus,textarea:focus{border-color:var(--accent)}
+textarea{resize:vertical;min-height:80px;line-height:1.6}
+.form-hint{font-size:.7rem;color:var(--muted);margin-top:.3rem}
+.btn-run{
+  margin-top:1.25rem;width:100%;padding:.85rem;
+  background:var(--accent);color:#000;border:none;border-radius:8px;
+  font-family:'Syne',sans-serif;font-size:.9rem;font-weight:700;letter-spacing:.05em;
+  cursor:pointer;transition:all .2s;position:relative;overflow:hidden
+}
+.btn-run:hover{box-shadow:0 0 30px rgba(0,229,160,.5);transform:translateY(-1px)}
+.btn-run:active{transform:translateY(0)}
+.btn-run:disabled{opacity:.4;cursor:not-allowed;transform:none;box-shadow:none}
+
+/* ── Pipeline ── */
+.pipeline{display:flex;flex-direction:column;gap:1.25rem}
+.pipeline-header{
+  display:flex;align-items:center;justify-content:space-between;margin-bottom:1rem
+}
+.pipeline-header span{font-family:var(--mono);font-size:.72rem;color:var(--muted)}
+.progress-bar{
+  height:2px;background:var(--border);border-radius:1px;overflow:hidden;flex:1;margin:0 1rem
+}
+.progress-fill{height:100%;background:var(--accent);border-radius:1px;transition:width .5s ease;width:0}
+
+/* Agent Card */
+.agent-card{
+  background:var(--surface);border:1px solid var(--border);border-radius:12px;overflow:hidden;
+  transition:border-color .3s
+}
+.agent-card.active{border-color:rgba(0,229,160,.5)}
+.agent-card.done{border-color:rgba(0,229,160,.25)}
+
+.agent-header{
+  display:flex;align-items:center;gap:.75rem;padding:1rem 1.25rem;
+  background:rgba(255,255,255,.02);border-bottom:1px solid var(--border);cursor:pointer
+}
+.agent-icon{font-size:1.1rem;width:28px;text-align:center}
+.agent-name{font-family:'Syne',sans-serif;font-size:.9rem;font-weight:700;color:#fff}
+.agent-desc{font-size:.72rem;color:var(--muted);margin-left:auto;font-family:var(--mono)}
+.status-dot{
+  width:8px;height:8px;border-radius:50%;background:var(--border);flex-shrink:0;
+  transition:background .3s
+}
+.agent-card.active .status-dot{background:var(--accent);animation:pulse 1s infinite}
+.agent-card.done .status-dot{background:var(--accent);animation:none}
+@keyframes pulse{0%,100%{opacity:1;box-shadow:0 0 0 0 rgba(0,229,160,.4)}50%{opacity:.7;box-shadow:0 0 0 5px rgba(0,229,160,0)}}
+
+.search-indicator{
+  display:none;padding:.4rem 1.25rem;
+  background:rgba(79,195,247,.08);border-bottom:1px solid rgba(79,195,247,.15);
+  font-family:var(--mono);font-size:.7rem;color:var(--accent2);
+  animation:fadeIn .3s ease
+}
+.agent-card.searching .search-indicator{display:block}
+@keyframes fadeIn{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:none}}
+
+.agent-body{
+  max-height:0;overflow:hidden;transition:max-height .4s ease;
+  font-family:var(--mono);font-size:.78rem;line-height:1.7;color:var(--text)
+}
+.agent-card.active .agent-body,
+.agent-card.done .agent-body{max-height:2000px}
+
+/* Streaming text area */
+.stream-area{padding:1.25rem;white-space:pre-wrap;word-break:break-word;min-height:60px}
+.stream-cursor{display:inline-block;width:8px;height:14px;background:var(--accent);animation:blink .8s step-end infinite;vertical-align:middle;margin-left:1px}
+@keyframes blink{0%,100%{opacity:1}50%{opacity:0}}
+
+/* Rendered markdown area */
+.md-area{padding:1.25rem;display:none}
+.md-area.visible{display:block}
+.md-area h1,.md-area h2{font-family:'Syne',sans-serif;font-weight:700;margin:1rem 0 .5rem;color:#fff}
+.md-area h2{font-size:.95rem;border-bottom:1px solid var(--border);padding-bottom:.3rem}
+.md-area h3{font-size:.85rem;color:var(--accent);margin:.8rem 0 .3rem;font-family:var(--mono)}
+.md-area p{margin:.5rem 0;font-size:.8rem;font-family:'Inter',sans-serif;line-height:1.7}
+.md-area table{width:100%;border-collapse:collapse;margin:.75rem 0;font-size:.75rem}
+.md-area th{background:rgba(0,229,160,.1);color:var(--accent);padding:.4rem .6rem;font-family:var(--mono);text-align:left;border:1px solid var(--border)}
+.md-area td{padding:.4rem .6rem;border:1px solid var(--border);font-family:'Inter',sans-serif}
+.md-area tr:nth-child(even) td{background:rgba(255,255,255,.02)}
+.md-area code{background:rgba(0,229,160,.08);color:var(--accent);padding:.1rem .3rem;border-radius:3px;font-size:.75rem;font-family:var(--mono)}
+.md-area pre{background:#060a0e;border:1px solid var(--border);border-radius:7px;padding:.9rem;overflow-x:auto;margin:.75rem 0}
+.md-area pre code{background:none;padding:0;font-size:.76rem;color:#adbac7}
+.md-area ul,.md-area ol{margin:.4rem 0 .4rem 1.2rem}
+.md-area li{margin:.2rem 0;font-size:.8rem;font-family:'Inter',sans-serif}
+.md-area strong{color:#e6edf3}
+.md-area blockquote{border-left:3px solid var(--accent);padding:.3rem .8rem;margin:.5rem 0;background:rgba(0,229,160,.04);font-style:italic}
+
+/* Toggle btn */
+.toggle-view{
+  border:none;background:none;color:var(--muted);font-family:var(--mono);font-size:.68rem;
+  cursor:pointer;padding:.3rem .6rem;border-radius:4px;transition:color .2s
+}
+.toggle-view:hover{color:var(--accent)}
+
+/* Jira Toast */
+#jira-toast{
+  position:fixed;bottom:2rem;right:2rem;z-index:100;
+  background:linear-gradient(135deg,#0d2137,#0d1a2c);
+  border:1px solid rgba(79,195,247,.5);border-radius:12px;
+  padding:1rem 1.5rem;display:none;align-items:center;gap:1rem;
+  box-shadow:0 8px 32px rgba(0,0,0,.6);animation:slideUp .4s ease;min-width:280px
+}
+#jira-toast.show{display:flex}
+@keyframes slideUp{from{transform:translateY(20px);opacity:0}to{transform:none;opacity:1}}
+.jira-icon{font-size:1.4rem}
+.jira-text strong{display:block;font-size:.82rem;color:#fff;font-family:'Syne',sans-serif}
+.jira-text span{font-size:.72rem;color:var(--accent2);font-family:var(--mono)}
+.jira-link{
+  margin-left:auto;font-size:.7rem;color:var(--accent2);text-decoration:none;
+  font-family:var(--mono);border:1px solid rgba(79,195,247,.3);padding:.3rem .6rem;
+  border-radius:5px;white-space:nowrap;transition:border-color .2s
+}
+.jira-link:hover{border-color:var(--accent2)}
+
+/* Error bar */
+#error-bar{
+  background:rgba(255,82,82,.1);border:1px solid rgba(255,82,82,.3);
+  border-radius:8px;padding:.75rem 1rem;margin-bottom:1rem;
+  font-family:var(--mono);font-size:.78rem;color:var(--red);display:none
+}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo">🤖</div>
+  <div class="header-text">
+    <h1>全链路产品迭代决策 Agent</h1>
+    <p>舆情嗅探 → 竞品分析 → PRD 生成 → Jira 推送</p>
+  </div>
+  <div class="header-badge">v1.0 · Multi-Agent Pipeline</div>
+</header>
+
+<main>
+  <!-- Input Form -->
+  <div class="form-card">
+    <h2>任务配置</h2>
+    <div class="form-grid">
+      <div>
+        <label>产品名称 *</label>
+        <input type="text" id="inp-product" placeholder="例：Notion、飞书、Linear…">
+      </div>
+      <div>
+        <label>监控竞品（逗号分隔）</label>
+        <input type="text" id="inp-competitors" placeholder="例：Confluence, Jira, ClickUp">
+      </div>
+      <div class="form-full">
+        <label>用户反馈样本（可粘贴评论、工单、社区讨论等）</label>
+        <textarea id="inp-feedback" placeholder="粘贴用户原始反馈，如应用商店评论、客服工单、社区投诉…&#10;（留空则 Agent 自动联网采集）"></textarea>
+        <div class="form-hint">💡 样本越丰富，痛点提炼越精准。Agent 会同时联网补充最新数据。</div>
+      </div>
+    </div>
+    <button class="btn-run" id="btn-run" onclick="startPipeline()">▶ 启动 Agent 流水线</button>
+  </div>
+
+  <div id="error-bar"></div>
+
+  <!-- Pipeline -->
+  <div class="pipeline" id="pipeline" style="display:none">
+    <div class="pipeline-header">
+      <span id="pipeline-status">初始化中…</span>
+      <div class="progress-bar"><div class="progress-fill" id="progress"></div></div>
+      <span id="pipeline-time">00:00</span>
+    </div>
+
+    <!-- Agent Cards -->
+    <div class="agent-card" id="card-sentiment" data-agent="sentiment">
+      <div class="agent-header" onclick="toggleCard('sentiment')">
+        <div class="status-dot"></div>
+        <div class="agent-icon">📡</div>
+        <div class="agent-name">舆情嗅探 Agent</div>
+        <div class="agent-desc">用户评价 · 社交讨论 · 竞品口碑</div>
+        <button class="toggle-view" id="toggle-sentiment" style="display:none" onclick="event.stopPropagation();toggleRender('sentiment')">渲染 ▼</button>
+      </div>
+      <div class="search-indicator" id="search-sentiment">🔍 联网搜索中，请稍候…</div>
+      <div class="agent-body">
+        <div class="stream-area" id="stream-sentiment"><span class="stream-cursor" style="display:none" id="cur-sentiment"></span></div>
+        <div class="md-area" id="md-sentiment"></div>
+      </div>
+    </div>
+
+    <div class="agent-card" id="card-analysis" data-agent="analysis">
+      <div class="agent-header" onclick="toggleCard('analysis')">
+        <div class="status-dot"></div>
+        <div class="agent-icon">🧠</div>
+        <div class="agent-name">竞品分析 Agent</div>
+        <div class="agent-desc">版本日志 · 交叉比对 · 优先级推理</div>
+        <button class="toggle-view" id="toggle-analysis" style="display:none" onclick="event.stopPropagation();toggleRender('analysis')">渲染 ▼</button>
+      </div>
+      <div class="search-indicator" id="search-analysis">🔍 联网搜索中，请稍候…</div>
+      <div class="agent-body">
+        <div class="stream-area" id="stream-analysis"><span class="stream-cursor" style="display:none" id="cur-analysis"></span></div>
+        <div class="md-area" id="md-analysis"></div>
+      </div>
+    </div>
+
+    <div class="agent-card" id="card-pm" data-agent="pm">
+      <div class="agent-header" onclick="toggleCard('pm')">
+        <div class="status-dot"></div>
+        <div class="agent-icon">📋</div>
+        <div class="agent-name">产品经理 Agent</div>
+        <div class="agent-desc">PRD 草案 · 用户故事 · 验收标准 · Mermaid 流程</div>
+        <button class="toggle-view" id="toggle-pm" style="display:none" onclick="event.stopPropagation();toggleRender('pm')">渲染 ▼</button>
+      </div>
+      <div class="agent-body">
+        <div class="stream-area" id="stream-pm"><span class="stream-cursor" style="display:none" id="cur-pm"></span></div>
+        <div class="md-area" id="md-pm"></div>
+      </div>
+    </div>
+  </div>
+</main>
+
+<!-- Jira Toast -->
+<div id="jira-toast">
+  <div class="jira-icon">🎯</div>
+  <div class="jira-text">
+    <strong>PRD 已推送至 Jira</strong>
+    <span id="jira-ticket-id">—</span>
+  </div>
+  <a href="#" id="jira-link" class="jira-link" target="_blank">查看 →</a>
+</div>
+
+<script>
+marked.setOptions({ breaks: true, gfm: true });
+
+const texts = { sentiment: '', analysis: '', pm: '' };
+let ws, timer, startTime, rendered = {};
+
+function startPipeline() {
+  const product = document.getElementById('inp-product').value.trim();
+  if (!product) { showError('请填写产品名称'); return; }
+
+  clearError();
+  document.getElementById('pipeline').style.display = 'flex';
+  document.getElementById('btn-run').disabled = true;
+  document.getElementById('btn-run').textContent = '⏳ 运行中…';
+
+  // Reset
+  ['sentiment','analysis','pm'].forEach(id => {
+    texts[id] = '';
+    rendered[id] = false;
+    const s = document.getElementById('stream-' + id);
+    s.innerHTML = '<span class="stream-cursor" id="cur-' + id + '"></span>';
+    document.getElementById('md-' + id).innerHTML = '';
+    document.getElementById('md-' + id).classList.remove('visible');
+    document.getElementById('card-' + id).className = 'agent-card';
+    const t = document.getElementById('toggle-' + id);
+    if (t) t.style.display = 'none';
+  });
+  setProgress(0);
+
+  startTime = Date.now();
+  timer = setInterval(() => {
+    const s = Math.floor((Date.now() - startTime) / 1000);
+    document.getElementById('pipeline-time').textContent =
+      String(Math.floor(s/60)).padStart(2,'0') + ':' + String(s%60).padStart(2,'0');
+  }, 1000);
+
+  ws = new WebSocket(`ws://${location.host}/ws`);
+
+  ws.onopen = () => {
+    const competitors = document.getElementById('inp-competitors').value
+      .split(',').map(s => s.trim()).filter(Boolean);
+    ws.send(JSON.stringify({
+      product,
+      competitors,
+      feedback: document.getElementById('inp-feedback').value
+    }));
+    setStatus('🚀 流水线启动…');
+  };
+
+  ws.onmessage = e => handleMsg(JSON.parse(e.data));
+  ws.onerror = () => showError('WebSocket 连接失败');
+  ws.onclose = () => { clearInterval(timer); };
+}
+
+function handleMsg(msg) {
+  const { type, agent, content, url } = msg;
+
+  switch (type) {
+    case 'agent_start':
+      document.getElementById('card-' + agent).classList.add('active');
+      setStatus(`${agentEmoji(agent)} ${content} 工作中…`);
+      scrollToCard(agent);
+      break;
+
+    case 'searching':
+      document.getElementById('card-' + agent).classList.add('searching');
+      document.getElementById('search-' + agent).textContent = content;
+      break;
+
+    case 'stream':
+      document.getElementById('card-' + agent).classList.remove('searching');
+      texts[agent] += content;
+      appendStream(agent, content);
+      break;
+
+    case 'agent_done':
+      finishAgent(agent);
+      break;
+
+    case 'jira_push':
+      document.getElementById('jira-ticket-id').textContent = content;
+      document.getElementById('jira-link').href = url || '#';
+      const toast = document.getElementById('jira-toast');
+      toast.classList.add('show');
+      setTimeout(() => toast.classList.remove('show'), 6000);
+      break;
+
+    case 'complete':
+      setStatus('✅ 全部完成');
+      setProgress(100);
+      document.getElementById('btn-run').disabled = false;
+      document.getElementById('btn-run').textContent = '▶ 重新分析';
+      clearInterval(timer);
+      break;
+
+    case 'error':
+      showError(content);
+      document.getElementById('btn-run').disabled = false;
+      document.getElementById('btn-run').textContent = '▶ 启动 Agent 流水线';
+      clearInterval(timer);
+      break;
+  }
+}
+
+function appendStream(agent, chunk) {
+  const area = document.getElementById('stream-' + agent);
+  const cur = document.getElementById('cur-' + agent);
+  if (cur) {
+    cur.style.display = 'inline-block';
+    const text = document.createTextNode(chunk);
+    area.insertBefore(text, cur);
+  }
+  area.scrollTop = area.scrollHeight;
+}
+
+function finishAgent(agent) {
+  const card = document.getElementById('card-' + agent);
+  card.classList.remove('active', 'searching');
+  card.classList.add('done');
+  const cur = document.getElementById('cur-' + agent);
+  if (cur) cur.style.display = 'none';
+
+  const btn = document.getElementById('toggle-' + agent);
+  if (btn) btn.style.display = '';
+
+  const progress = { sentiment: 33, analysis: 66, pm: 90 };
+  setProgress(progress[agent] || 0);
+  setStatus(`✓ ${agentName(agent)} 完成`);
+}
+
+function toggleCard(agent) {
+  const body = document.getElementById('card-' + agent).querySelector('.agent-body');
+  const maxH = body.style.maxHeight;
+  if (maxH === '0px' || maxH === '') {
+    body.style.maxHeight = '2000px';
+  } else if (!document.getElementById('card-' + agent).classList.contains('active') &&
+             !document.getElementById('card-' + agent).classList.contains('done')) {
+    body.style.maxHeight = '0px';
+  }
+}
+
+function toggleRender(agent) {
+  const streamArea = document.getElementById('stream-' + agent);
+  const mdArea = document.getElementById('md-' + agent);
+  const btn = document.getElementById('toggle-' + agent);
+
+  if (!rendered[agent]) {
+    mdArea.innerHTML = marked.parse(texts[agent] || '');
+    mdArea.classList.add('visible');
+    streamArea.style.display = 'none';
+    btn.textContent = '原始 ▲';
+    rendered[agent] = true;
+  } else {
+    mdArea.classList.remove('visible');
+    streamArea.style.display = '';
+    btn.textContent = '渲染 ▼';
+    rendered[agent] = false;
+  }
+}
+
+function setProgress(pct) {
+  document.getElementById('progress').style.width = pct + '%';
+}
+function setStatus(msg) {
+  document.getElementById('pipeline-status').textContent = msg;
+}
+function scrollToCard(agent) {
+  document.getElementById('card-' + agent).scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+}
+function agentEmoji(id) {
+  return { sentiment: '📡', analysis: '🧠', pm: '📋' }[id] || '🤖';
+}
+function agentName(id) {
+  return { sentiment: '舆情嗅探', analysis: '竞品分析', pm: '产品经理' }[id] || id;
+}
+function showError(msg) {
+  const el = document.getElementById('error-bar');
+  el.textContent = '⚠ ' + msg;
+  el.style.display = 'block';
+}
+function clearError() {
+  document.getElementById('error-bar').style.display = 'none';
+}
+</script>
+</body>
+</html>
